@@ -5,6 +5,7 @@ Start with [Get started](../README.md#get-started) to set up ESLint or Oxlint.
 ## Frameworks
 
 - [React](./react.md): Oxlint or ESLint, shadcn/ui or your own components.
+- [Solid](./solid.md): Solid v2 under Oxlint or ESLint, the framework setting, and what is read.
 - [Vue](./vue.md): ESLint with `vue-eslint-parser`, and what Oxlint can and cannot read.
 - [Svelte](./svelte.md): ESLint with `svelte-eslint-parser`, and what Oxlint can and cannot read.
 
