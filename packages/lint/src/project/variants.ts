@@ -25,6 +25,8 @@ const cache = new Map<
     mtimeMs: number
     definitions: VariantDefinition[]
     uses: Map<string, Set<string>>
+    // Other files an imported type was read from, at the mtime it had.
+    deps: Map<string, number | null>
   }
 >()
 
@@ -56,7 +58,10 @@ function axesOf(config: any) {
   return axes
 }
 
-const MAY_DEFINE_VARIANTS = /\b(?:cva|tv)\s*\(|\|\s*["']|\bkeyof\s+typeof\b/
+// A factory, a literal union, `keyof typeof`, a type import that may
+// hold a union, or a lookup indexed by a prop: `tones[props.tone]`.
+const MAY_DEFINE_VARIANTS =
+  /\b(?:cva|tv)\s*\(|\|\s*["']|\bkeyof\s+typeof\b|\bimport\s+type\b|\btype\s+[\w$]+\s*[,}]|[\w$\]]\[\s*[\w$]+(?:\.[\w$]+)?\s*(?:\]|\?\?|\|\||!|as\b)/
 
 // How far a type is followed through parentheses, aliases and unions
 // before it is given up as unreadable.
@@ -95,17 +100,14 @@ function objectKeys(object: any) {
 // as an inline union, which is how a design system without cva writes it.
 function literalValues(
   input: any,
-  declared: ReturnType<typeof declarationsIn>,
+  declared: Declarations,
   depth = 0
-) {
+): string[] | null {
   const type = unwrapType(input)
   if (!type || depth > MAX_TYPE_DEPTH) return null
   if (type.type === "TSTypeReference" && type.typeName?.type === "Identifier") {
-    return literalValues(
-      declared.types.get(type.typeName.name),
-      declared,
-      depth + 1
-    )
+    const found = typeNamed(type.typeName.name, declared)
+    return found ? literalValues(found.type, found.declared, depth + 1) : null
   }
   if (
     type.type === "TSTypeOperator" &&
@@ -139,9 +141,9 @@ function literalValues(
 // `React.ComponentProps<"div"> & Props` resolves.
 function axesOfPropsType(
   input: any,
-  declared: ReturnType<typeof declarationsIn>,
+  declared: Declarations,
   depth = 0
-) {
+): Record<string, string[]> {
   const axes: Record<string, string[]> = {}
   const type = unwrapType(input)
   if (!type || depth > MAX_TYPE_DEPTH) return axes
@@ -166,11 +168,8 @@ function axesOfPropsType(
     return axes
   }
   if (type.type === "TSTypeReference" && type.typeName?.type === "Identifier") {
-    return axesOfPropsType(
-      declared.types.get(type.typeName.name),
-      declared,
-      depth + 1
-    )
+    const found = typeNamed(type.typeName.name, declared)
+    return found ? axesOfPropsType(found.type, found.declared, depth + 1) : axes
   }
   const members =
     type.type === "TSTypeLiteral"
@@ -191,11 +190,79 @@ function axesOfPropsType(
   return axes
 }
 
+type Declarations = {
+  types: Map<string, any>
+  objects: Map<string, any>
+  // Type names imported from another file: `import type { Tone } from`.
+  imports: Map<string, { spec: string; name: string }>
+  file: string
+  // The files followed for this file's types.
+  deps: Set<string>
+}
+
+// A type by name: declared in the file, or imported from a file the
+// project owns. A type re-exported through a barrel is not followed.
+function typeNamed(name: string, declared: Declarations) {
+  const local = declared.types.get(name)
+  if (local) return { type: local, declared }
+  const imported = declared.imports.get(name)
+  if (!imported || !declared.file) return null
+  const binding = definingExportOf(imported.spec, imported.name, declared.file)
+  if (!binding || NODE_MODULES.test(binding.file)) return null
+  if (binding.file === declared.file) return null
+  const other = declarationsOfFile(binding.file, declared.deps)
+  const type = other?.types.get(binding.name)
+  return other && type ? { type, declared: other } : null
+}
+
+const declarationsCache = new Map<
+  string,
+  { mtimeMs: number; declared: Declarations | null }
+>()
+
+function declarationsOfFile(file: string, deps: Set<string>) {
+  deps.add(file)
+  const mtimeMs = mtimeOf(file)
+  if (mtimeMs === null || isSfc(file)) return null
+  const cached = declarationsCache.get(file)
+  if (cached && cached.mtimeMs === mtimeMs) return cached.declared
+  let declared: Declarations | null = null
+  try {
+    declared = declarationsIn(
+      parseSource(fs.readFileSync(file, "utf-8"), file),
+      file,
+      deps
+    )
+  } catch {
+    declared = null
+  }
+  declarationsCache.set(file, { mtimeMs, declared })
+  return declared
+}
+
 // The file's aliases and interfaces, plus the object literals a
 // `keyof typeof` can name. `as const` and `satisfies` wrap the object.
-function declarationsIn(ast: any) {
+// An interface is its body and the same-file interfaces it extends.
+function declarationsIn(
+  ast: any,
+  file = "",
+  deps: Set<string> = new Set()
+): Declarations {
   const types = new Map<string, any>()
   const objects = new Map<string, any>()
+  const imports = new Map<string, { spec: string; name: string }>()
+  for (const statement of ast.body ?? []) {
+    if (statement.type !== "ImportDeclaration") continue
+    const spec = statement.source?.value
+    if (typeof spec !== "string") continue
+    for (const specifier of statement.specifiers ?? []) {
+      if (specifier.type !== "ImportSpecifier") continue
+      const name = specifier.imported?.name ?? specifier.imported?.value
+      if (typeof name === "string" && specifier.local?.name) {
+        imports.set(specifier.local.name, { spec, name })
+      }
+    }
+  }
   walk(ast, (node) => {
     if (
       node.type === "TSTypeAliasDeclaration" &&
@@ -206,7 +273,15 @@ function declarationsIn(ast: any) {
       node.type === "TSInterfaceDeclaration" &&
       node.id?.type === "Identifier"
     ) {
-      types.set(node.id.name, node.body)
+      const heritage = (node.extends ?? [])
+        .filter((h: any) => h.expression?.type === "Identifier")
+        .map((h: any) => ({ type: "TSTypeReference", typeName: h.expression }))
+      types.set(
+        node.id.name,
+        heritage.length
+          ? { type: "TSIntersectionType", types: [...heritage, node.body] }
+          : node.body
+      )
     } else if (
       node.type === "VariableDeclarator" &&
       node.id?.type === "Identifier"
@@ -219,14 +294,22 @@ function declarationsIn(ast: any) {
       if (init?.type === "ObjectExpression") objects.set(node.id.name, init)
     }
   })
-  return { types, objects }
+  return { types, objects, imports, file, deps }
 }
 
-// A component's first parameter and its name, for function declarations
-// and `const X = (props) => ...`.
+// A component's name, its function, and its props type: the first
+// parameter's annotation, else the props a typed variable names, the
+// way Solid's `const Badge: Component<BadgeProps> = (props) => ...` and
+// React's `FC<Props>` do.
 function componentSignature(node: any) {
   if (node.type === "FunctionDeclaration" && node.id?.type === "Identifier") {
-    return { name: node.id.name as string, param: node.params?.[0] }
+    const param = node.params?.[0]
+    return {
+      name: node.id.name as string,
+      fn: node,
+      param,
+      type: param?.typeAnnotation?.typeAnnotation,
+    }
   }
   if (
     node.type === "VariableDeclarator" &&
@@ -234,9 +317,95 @@ function componentSignature(node: any) {
     (node.init?.type === "ArrowFunctionExpression" ||
       node.init?.type === "FunctionExpression")
   ) {
-    return { name: node.id.name as string, param: node.init.params?.[0] }
+    const param = node.init.params?.[0]
+    const typed = node.id.typeAnnotation?.typeAnnotation
+    const generic =
+      /^[A-Z]/.test(node.id.name) && typed?.type === "TSTypeReference"
+        ? (typed.typeArguments ?? typed.typeParameters)?.params?.[0]
+        : undefined
+    return {
+      name: node.id.name as string,
+      fn: node.init,
+      param,
+      // `{ variant = "default" }: Props` or `props: Props`; the
+      // annotation sits on the pattern either way.
+      type: param?.typeAnnotation?.typeAnnotation ?? generic,
+    }
   }
   return null
+}
+
+function unwrapExpression(node: any): any {
+  while (
+    node?.type === "TSAsExpression" ||
+    node?.type === "TSNonNullExpression" ||
+    node?.type === "TSSatisfiesExpression" ||
+    node?.type === "ParenthesizedExpression"
+  ) {
+    node = node.expression
+  }
+  return node
+}
+
+// The prop an index reads: `props.tone`, a `tone` destructured from the
+// props, either with a fallback (`?? "info"`, `|| "info"`).
+function indexedProp(node: any, param: any) {
+  let index = unwrapExpression(node)
+  if (
+    index?.type === "LogicalExpression" &&
+    (index.operator === "??" || index.operator === "||")
+  ) {
+    index = unwrapExpression(index.left)
+  }
+  const pattern = param?.type === "AssignmentPattern" ? param.left : param
+  if (
+    index?.type === "MemberExpression" &&
+    !index.computed &&
+    index.object?.type === "Identifier" &&
+    pattern?.type === "Identifier" &&
+    index.object.name === pattern.name
+  ) {
+    return index.property?.name ?? null
+  }
+  if (index?.type === "Identifier" && pattern?.type === "ObjectPattern") {
+    for (const prop of pattern.properties) {
+      if (prop.type !== "Property" || prop.computed) continue
+      const value =
+        prop.value?.type === "AssignmentPattern" ? prop.value.left : prop.value
+      if (value?.type === "Identifier" && value.name === index.name) {
+        return keyName(prop.key)
+      }
+    }
+  }
+  return null
+}
+
+// Axes a component's body reveals by indexing a same-file lookup with a
+// prop: `tones[props.tone]` accepts the lookup's keys. Two lookups on
+// one prop agree on what both have; a prop indexed into anything that
+// cannot be read is not an axis, since its list would be partial.
+function axesOfLookups(fn: any, param: any, declared: Declarations) {
+  const found = new Map<string, string[] | null>()
+  walk(fn.body, (node) => {
+    if (node.type !== "MemberExpression" || !node.computed) return
+    const prop = indexedProp(node.property, param)
+    if (!prop) return
+    const object = unwrapExpression(node.object)
+    const keys =
+      object?.type === "Identifier"
+        ? objectKeys(declared.objects.get(object.name))
+        : null
+    const seen = found.get(prop)
+    if (seen === null) return
+    if (!keys) {
+      found.set(prop, null)
+      return
+    }
+    found.set(prop, seen ? seen.filter((key) => keys.includes(key)) : keys)
+  })
+  const axes: Record<string, string[]> = {}
+  for (const [prop, keys] of found) if (keys?.length) axes[prop] = keys
+  return axes
 }
 
 // The identifiers a function or `const` names, following the same-file
@@ -262,14 +431,15 @@ function namesIn(node: any, types: Map<string, any>) {
 function readVariants(source: string, file: string) {
   const definitions: VariantDefinition[] = []
   const uses = new Map<string, Set<string>>()
-  if (!MAY_DEFINE_VARIANTS.test(source)) return { definitions, uses }
+  const deps = new Set<string>()
+  if (!MAY_DEFINE_VARIANTS.test(source)) return { definitions, uses, deps }
   let ast: any
   try {
     ast = parseSource(source, file)
   } catch {
-    return { definitions, uses }
+    return { definitions, uses, deps }
   }
-  const declared = declarationsIn(ast)
+  const declared = declarationsIn(ast, file, deps)
   const scopes = new Map<string, any>()
   const types = new Map<string, any>()
   walk(ast, (node, parent) => {
@@ -304,24 +474,25 @@ function readVariants(source: string, file: string) {
     }
     const signature = componentSignature(node)
     if (!signature) return
-    // `{ variant = "default" }: Props` or `props: Props`; the annotation
-    // sits on the pattern either way.
-    const type = signature.param?.typeAnnotation?.typeAnnotation
-    const axes = axesOfPropsType(type, declared)
+    // The declared type wins: a lookup only fills an axis it leaves open.
+    const axes = {
+      ...axesOfLookups(signature.fn, signature.param, declared),
+      ...axesOfPropsType(signature.type, declared),
+    }
     if (!Object.keys(axes).length) return
     definitions.push({ name: signature.name, axes, source: "props" })
   })
   const factories = new Set(
     definitions.flatMap((d) => (d.source === "factory" && d.name ? d.name : []))
   )
-  if (!factories.size) return { definitions, uses }
+  if (!factories.size) return { definitions, uses, deps }
   for (const [name, node] of scopes) {
     const used = [...namesIn(node, types)].filter(
       (n) => n !== name && factories.has(n)
     )
     if (used.length) uses.set(name, new Set(used))
   }
-  return { definitions, uses }
+  return { definitions, uses, deps }
 }
 
 export function extractVariantDefinitions(source: string, file = "x.tsx") {
@@ -332,14 +503,25 @@ function fileVariantsOf(file: string) {
   const mtimeMs = mtimeOf(file)
   if (mtimeMs === null) return null
   const cached = cache.get(file)
-  if (cached && cached.mtimeMs === mtimeMs) return cached
+  if (
+    cached &&
+    cached.mtimeMs === mtimeMs &&
+    [...cached.deps].every(([dep, at]) => mtimeOf(dep) === at)
+  )
+    return cached
   let read: ReturnType<typeof readVariants>
   try {
     read = readVariants(fs.readFileSync(file, "utf-8"), file)
   } catch {
-    read = { definitions: [], uses: new Map() }
+    read = { definitions: [], uses: new Map(), deps: new Set() }
   }
-  const entry = { mtimeMs, ...read }
+  const deps = new Map([...read.deps].map((dep) => [dep, mtimeOf(dep)]))
+  const entry = {
+    mtimeMs,
+    definitions: read.definitions,
+    uses: read.uses,
+    deps,
+  }
   cache.set(file, entry)
   return entry
 }
@@ -415,4 +597,30 @@ export function variantNamesFor(file: string, component: string) {
 export function sizeNamesFor(file: string, component: string) {
   const values = definitionFor(file, component)?.axes.size
   return values?.length ? values : null
+}
+
+// Props that choose a look the way `variant` does, in the order one is
+// preferred when a component has no `variant` axis.
+const APPEARANCE_AXES = [
+  "tone",
+  "intent",
+  "appearance",
+  "color",
+  "colorScheme",
+  "kind",
+  "theme",
+]
+
+// What a message offers instead of a restyle: the variant names, or,
+// for a component whose look is another prop, that prop's values spelled
+// as props (`tone="info"`) so the name of the prop is not lost.
+export function appearanceChoicesFor(file: string, component: string) {
+  const axes = definitionFor(file, component)?.axes
+  if (!axes) return null
+  if (axes.variant?.length) return axes.variant
+  for (const axis of APPEARANCE_AXES) {
+    const values = axes[axis]
+    if (values?.length) return values.map((value) => `${axis}="${value}"`)
+  }
+  return null
 }

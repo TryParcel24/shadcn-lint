@@ -151,6 +151,23 @@ describe.skipIf(!buildUsable)("oxlint", { timeout: RUN_TIMEOUT }, () => {
     expect(out).not.toContain("Dynamically built")
   })
 
+  test("solid: variants from typed props, type imports and lookups", () => {
+    const out = oxlint(
+      path.join(FIXTURES, "solid"),
+      "app/variants.tsx",
+      { "shadcn/no-restyle": "error" },
+      { shadcn: { framework: "solid" } }
+    )
+    expect(out).toContain(
+      'Use a variant: tone="info", tone="success", tone="danger".'
+    )
+    expect(out).toContain("Use a size (sm, md)")
+    expect(out).toContain("Use a variant: default, destructive.")
+    expect(out).toMatch(
+      /<Chip> owns its color\. Add a variant in components\/ui\/chip\.tsx only if/
+    )
+  })
+
   test("a contract message and the settings note reach the message", () => {
     const out = oxlint(
       path.join(FIXTURES, "project"),

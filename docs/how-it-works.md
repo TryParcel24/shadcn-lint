@@ -148,6 +148,31 @@ listed are the ones every member accepts. Prop definitions apply only to
 their component; a factory definition can be used for other components in
 the same file. Spacing findings suggest values from the `size` axis.
 
+The props type is the first parameter's annotation, or the type a
+component variable names, as in Solid's `const Badge: Component<BadgeProps>
+= (props) => ...` or React's `FC<Props>`. An interface includes the
+same-file interfaces it extends. A union imported with `import type {
+Tone } from "./types"` is read from that file when it declares the type
+itself; a type re-exported through a barrel is not followed.
+
+A prop typed as a plain `string` still has values when the component
+indexes a same-file lookup with it: `tones[props.tone ?? "info"]` or
+`sizes[size]` lists the lookup's keys. Two lookups indexed by one prop
+list the keys both have. When the prop also indexes something that
+cannot be read, or the lookup has a spread or computed key, no values are
+listed, because a partial list would mislead; the same goes for classes
+built from the prop, such as `` `chip-${props.variant}` ``. A declared
+union always wins over a lookup.
+
+A component with no `variant` axis offers another prop that chooses its
+look, the first of `tone`, `intent`, `appearance`, `color`,
+`colorScheme`, `kind`, and `theme`, spelled as props:
+`Use a variant: tone="info", tone="danger"`. When nothing can be read,
+the message names the file to add a variant to and lists nothing. A
+contract's `message` can say what the source cannot, such as
+`"Use a Badge tone from DESIGN.md."`; see
+[Your own words](./rules.md#your-own-words).
+
 The file can come from the UI directory or a resolved import, including
 a barrel. Variant suggestions work without `components.json`.
 

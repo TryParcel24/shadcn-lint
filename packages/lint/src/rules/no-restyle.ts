@@ -6,7 +6,7 @@ import { splitClasses } from "../grammar/classes"
 import { componentsFor } from "../project/components"
 import { NODE_MODULES } from "../project/fs"
 import { declaresClass } from "../project/theme"
-import { sizeNamesFor, variantNamesFor } from "../project/variants"
+import { appearanceChoicesFor, sizeNamesFor } from "../project/variants"
 import { wrapperPropOf } from "../project/wrappers"
 import { classSiteVisitors, type ClassSite } from "../sites/collect"
 import { classPropName } from "../sites/readers"
@@ -269,7 +269,7 @@ function listOf(names: string[]) {
 // Only diagnostics need variants, so an accepted class parses nothing.
 function appearanceDetails(site: ClassSite) {
   const variants = site.componentFile
-    ? variantNamesFor(site.componentFile, site.component!)
+    ? appearanceChoicesFor(site.componentFile, site.component!)
     : null
   const messageId = site.wrapper
     ? "appearanceClassViaWrapper"
