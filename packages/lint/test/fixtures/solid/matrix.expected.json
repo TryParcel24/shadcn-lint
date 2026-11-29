@@ -1,0 +1,65 @@
+{
+  "_": "The findings app/matrix.tsx must produce: rule, line:column, and how the message begins. Read by test/solid-matrix.test.ts and scripts/smoke-solid.mjs.",
+  "findings": [
+    {
+      "rule": "no-restyle",
+      "at": "16:33",
+      "message": "\"rounded-full\" is not allowed on <Button>"
+    },
+    {
+      "rule": "no-raw-colors",
+      "at": "20:24",
+      "message": "\"bg-blue-500\" uses the raw Tailwind palette"
+    },
+    {
+      "rule": "no-restyle",
+      "at": "20:24",
+      "message": "\"bg-blue-500\" is not allowed on <Button>"
+    },
+    {
+      "rule": "no-restyle",
+      "at": "21:25",
+      "message": "\"shadow-lg\" is not allowed on <SaveButton>: <SaveButton> forwards class to <Button>"
+    },
+    {
+      "rule": "no-raw-colors",
+      "at": "26:19",
+      "message": "\"text-red-600\" uses the raw Tailwind palette"
+    },
+    {
+      "rule": "no-arbitrary-values",
+      "at": "29:20",
+      "message": "\"p-[13px]\" hardcodes an off-token value"
+    },
+    {
+      "rule": "no-arbitrary-values",
+      "at": "29:34",
+      "message": "\"mt-[7px]\" hardcodes an off-token value"
+    },
+    {
+      "rule": "no-inline-styles",
+      "at": "32:41",
+      "message": "Inline style sets background-color."
+    },
+    {
+      "rule": "no-inline-styles",
+      "at": "33:18",
+      "message": "Inline style sets color."
+    },
+    {
+      "rule": "no-inline-styles",
+      "at": "34:33",
+      "message": "Custom property --accent hardcodes a color."
+    },
+    {
+      "rule": "no-unknown-classes",
+      "at": "37:21",
+      "message": "\"flex-cols\" is not a class"
+    },
+    {
+      "rule": "require-static-classes",
+      "at": "40:23",
+      "message": "Dynamically built class on <Badge> cannot be checked."
+    }
+  ]
+}

@@ -112,3 +112,16 @@ export const jsxReader: TemplateReader = {
   },
   renderedElementOf,
 }
+
+// Solid v2's `class` takes what clsx does: a string, an array, or an
+// object whose keys are classes and whose values are conditions, as in
+// `class={{ "bg-primary": active() }}`. React's `className` never takes
+// an object as classes, and a JSX parser cannot tell the two apart, so
+// this reader is chosen by `settings.shadcn.framework`, not guessed.
+export const solidReader: TemplateReader = {
+  ...jsxReader,
+  classObjects: true,
+  receivesClass: true,
+  // Solid's `style` takes a CSS string as well as an object.
+  staticStyles: true,
+}

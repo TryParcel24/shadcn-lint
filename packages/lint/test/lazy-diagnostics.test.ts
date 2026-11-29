@@ -10,7 +10,7 @@ import { button, PAGE, PROJECT } from "./helpers"
 
 vi.mock("../src/project/variants", async (importOriginal) => {
   const actual = await importOriginal<typeof variants>()
-  return { ...actual, variantNamesFor: vi.fn(actual.variantNamesFor) }
+  return { ...actual, appearanceChoicesFor: vi.fn(actual.appearanceChoicesFor) }
 })
 
 vi.mock("../src/project/theme", async (importOriginal) => {
@@ -52,7 +52,7 @@ describe("diagnostic work stays off the clean path", () => {
         "shadcn/no-restyle": ["error", { allow: ["layout"] }],
       })
     ).toEqual([])
-    expect(variants.variantNamesFor).not.toHaveBeenCalled()
+    expect(variants.appearanceChoicesFor).not.toHaveBeenCalled()
   })
 
   test("the first violation loads variants once, including custom messages", () => {
@@ -72,7 +72,7 @@ describe("diagnostic work stays off the clean path", () => {
     expect(messages[1].message).toContain(
       "rounded-full: default, outline, secondary, ghost, destructive, link"
     )
-    expect(variants.variantNamesFor).toHaveBeenCalledTimes(1)
+    expect(variants.appearanceChoicesFor).toHaveBeenCalledTimes(1)
   })
 
   test("allowed arbitrary values do not read the spacing unit", () => {

@@ -108,6 +108,66 @@ describe.skipIf(!buildUsable)("oxlint", { timeout: RUN_TIMEOUT }, () => {
     expect(out).toContain("Dynamically built className on <Button>")
   }, 15_000)
 
+  test("solid: class object keys are classes once settings.shadcn.framework says so", () => {
+    const project = path.join(FIXTURES, "project")
+    const solid = oxlint(project, "app/solid.tsx", ALL_RULES, {
+      shadcn: { framework: "solid" },
+    })
+    expect(solid).toMatch(/"bg-red-500" uses the raw Tailwind palette/)
+    expect(solid).toMatch(/"p-\[13px\]" hardcodes an off-token value/)
+    expect(solid).toContain('"flex-cols" is not a class')
+    expect(solid).toMatch(/"bg-blue-500" is not allowed on <Button>/)
+    expect(solid).toContain("Inline style sets color")
+    // A reactive condition is static; only the computed key is dynamic.
+    expect(solid.match(/Dynamically built class on/g)).toHaveLength(1)
+    // Read as React, the keys are not classes.
+    const react = oxlint(project, "app/solid.tsx", ALL_RULES)
+    expect(react).not.toMatch(/"bg-red-500" uses/)
+    expect(react).not.toMatch(/"bg-blue-500" is not allowed/)
+    expect(react).toContain('"flex-cols" is not a class')
+  })
+
+  test("solid: wrappers forward class through props.class, merge and omit", () => {
+    const out = oxlint(
+      path.join(FIXTURES, "solid"),
+      "app/page.tsx",
+      ALL_RULES,
+      { shadcn: { framework: "solid" } }
+    )
+    for (const wrapper of [
+      "SaveButton",
+      "OutlineButton",
+      "LabeledButton",
+      "GhostButton",
+      "MergedButton",
+    ]) {
+      expect(out).toContain(
+        `"rounded-full" is not allowed on <${wrapper}>: <${wrapper}> forwards class to <Button>, which owns its shape`
+      )
+    }
+    expect(out).not.toContain("<FixedButton>")
+    // merge's default is authored here; the received class is opaque.
+    expect(out).toMatch(/"bg-red-500" is not allowed on <Button>/)
+    expect(out).not.toContain("Dynamically built")
+  })
+
+  test("solid: variants from typed props, type imports and lookups", () => {
+    const out = oxlint(
+      path.join(FIXTURES, "solid"),
+      "app/variants.tsx",
+      { "shadcn/no-restyle": "error" },
+      { shadcn: { framework: "solid" } }
+    )
+    expect(out).toContain(
+      'Use a variant: tone="info", tone="success", tone="danger".'
+    )
+    expect(out).toContain("Use a size (sm, md)")
+    expect(out).toContain("Use a variant: default, destructive.")
+    expect(out).toMatch(
+      /<Chip> owns its color\. Add a variant in components\/ui\/chip\.tsx only if/
+    )
+  })
+
   test("a contract message and the settings note reach the message", () => {
     const out = oxlint(
       path.join(FIXTURES, "project"),

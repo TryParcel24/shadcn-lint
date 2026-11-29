@@ -10,7 +10,7 @@ You define what’s allowed. When an agent breaks a rule, the error explains wha
 
 **Works with your existing design system. No rewrite required.**
 
-`@shadcn/lint` works with Tailwind v4 projects (**shadcn/ui not required**). Available for both **ESLint and Oxlint**. Works with **React, Svelte, and Vue**.
+`@shadcn/lint` works with Tailwind v4 projects (**shadcn/ui not required**). Available for both **ESLint and Oxlint**. Works with **React, Solid, Svelte, and Vue**.
 
 ## Table of contents
 
@@ -413,6 +413,38 @@ Create `.oxlintrc.json`:
 npx oxlint
 ```
 
+### Solid
+
+Solid v2 JSX is read fully by both linters. Set
+`settings.shadcn.framework` to `"solid"` so `class={{ ... }}` keys are
+checked as classes.
+
+#### Oxlint
+
+Requires Oxlint 1.80 or later.
+
+```bash
+npm install -D @shadcn/lint oxlint
+```
+
+Create `.oxlintrc.json`:
+
+```json
+{
+  "jsPlugins": ["@shadcn/lint"],
+  "settings": { "shadcn": { "framework": "solid" } },
+  "rules": {
+    "shadcn/no-restyle": ["error", { "allow": ["layout"] }]
+  }
+}
+```
+
+```bash
+npx oxlint
+```
+
+For ESLint, see [Solid](https://github.com/shadcn-ui/lint/blob/main/docs/solid.md#eslint).
+
 ### Svelte
 
 #### ESLint
@@ -486,6 +518,7 @@ After making changes, run `npm run lint` and fix all errors.
 
 Each framework has its own page with the full setup and what is read:
 [React](https://github.com/shadcn-ui/lint/blob/main/docs/react.md),
+[Solid](https://github.com/shadcn-ui/lint/blob/main/docs/solid.md),
 [Vue](https://github.com/shadcn-ui/lint/blob/main/docs/vue.md),
 [Svelte](https://github.com/shadcn-ui/lint/blob/main/docs/svelte.md).
 
@@ -508,37 +541,37 @@ See [rule options](https://github.com/shadcn-ui/lint/blob/main/docs/rules.md) an
 
 ## Frameworks
 
-The same rules, options, contracts, and messages run on React, Vue, and Svelte. See also [Vue](#vue) and [Svelte](#svelte) docs.
+The same rules, options, contracts, and messages run on React, Solid, Vue, and Svelte. See also [Solid](#solid), [Vue](#vue), and [Svelte](#svelte) docs. Solid needs `settings.shadcn.framework: "solid"`.
 
-| Feature                               | React (JSX)                 | Vue                                                       | Svelte                                  |
-| ------------------------------------- | --------------------------- | --------------------------------------------------------- | --------------------------------------- |
-| Static class string                   | `className="p-4"`           | `class="p-4"`                                             | `class="p-4"`                           |
-| Expression class                      | `className={...}`           | `:class="..."`                                            | `class={...}`                           |
-| Text and expression mixed             | template literal            | `class` + `:class` on one element                         | `class="p-4 {expr}"`                    |
-| Arrays and objects (`clsx` shape)     | yes                         | `:class="[...]"`, `:class="{...}"`                        | `class={[...]}`, `class={{...}}`        |
-| Helper calls (`cn`, `cva`, `tv`, ...) | yes                         | yes, in script and template                               | yes, in script and template             |
-| One-hop variable resolution           | yes                         | yes, template to `<script setup>`                         | yes                                     |
-| Spread with a class                   | `{...{ className }}`        | `v-bind="{ class }"`                                      | `{...{ class }}`                        |
-| Class directive                       | n/a                         | n/a                                                       | `class:name={cond}`                     |
-| Style as CSS text                     | no, JSX has no string style | `style="color: red"`                                      | `style="color: red"`                    |
-| Style object                          | `style={{ ... }}`           | `:style="{ ... }"`                                        | n/a                                     |
-| Style directive                       | n/a                         | n/a                                                       | `style:prop={value}`                    |
-| `<style>` element or block            | reported                    | not read                                                  | not read                                |
-| SVG color attributes                  | `fill`, `stroke`, ...       | same                                                      | same                                    |
-| Component identity                    | export name                 | file name, `<CardTitle>` or `<card-title>`                | file name, `<Card.Title>` or `<Title>`  |
-| Contracts                             | by component name           | same names as React                                       | same names as React                     |
-| Variants from `cva` / `tv`            | component file              | component file, or the barrel beside it                   | component file, incl. `<script module>` |
-| Variants from typed props             | yes                         | no                                                        | no                                      |
-| Received class prop accepted          | `className` param           | `props.class` from `defineProps()`                        | `class` from `$props()`                 |
-| Wrappers across files                 | `className` forwarding      | `props.class`, `v-bind="$attrs"`, single-root fallthrough | `className` and `{...rest}` forwarding  |
-| Base UI `render` prop                 | yes                         | n/a                                                       | n/a                                     |
-| Dynamic element                       | `<Comp>` from a variable    | `<component :is>`                                         | `<svelte:element>`                      |
-| Suggestions rewrite source            | yes                         | yes                                                       | yes                                     |
-| `require-static-classes`              | yes                         | yes                                                       | yes                                     |
-| `no-unknown-classes`                  | yes                         | yes                                                       | yes                                     |
-| Project without `components.json`     | yes, `componentImports`     | yes, `componentImports`                                   | yes, `componentImports`                 |
-| ESLint                                | yes                         | yes, `vue-eslint-parser`                                  | yes, `svelte-eslint-parser`             |
-| Oxlint                                | yes                         | script blocks only, warns once                            | script blocks only, warns once          |
+| Feature                               | React (JSX)                 | Solid v2 (JSX)                            | Vue                                                       | Svelte                                  |
+| ------------------------------------- | --------------------------- | ----------------------------------------- | --------------------------------------------------------- | --------------------------------------- |
+| Static class string                   | `className="p-4"`           | `class="p-4"`                             | `class="p-4"`                                             | `class="p-4"`                           |
+| Expression class                      | `className={...}`           | `class={...}`                             | `:class="..."`                                            | `class={...}`                           |
+| Text and expression mixed             | template literal            | template literal                          | `class` + `:class` on one element                         | `class="p-4 {expr}"`                    |
+| Arrays and objects (`clsx` shape)     | yes                         | `class={[...]}`, `class={{...}}`          | `:class="[...]"`, `:class="{...}"`                        | `class={[...]}`, `class={{...}}`        |
+| Helper calls (`cn`, `cva`, `tv`, ...) | yes                         | yes                                       | yes, in script and template                               | yes, in script and template             |
+| One-hop variable resolution           | yes                         | yes                                       | yes, template to `<script setup>`                         | yes                                     |
+| Spread with a class                   | `{...{ className }}`        | `{...{ class }}`                          | `v-bind="{ class }"`                                      | `{...{ class }}`                        |
+| Class directive                       | n/a                         | n/a                                       | n/a                                                       | `class:name={cond}`                     |
+| Style as CSS text                     | no, JSX has no string style | `style="color: red"`                      | `style="color: red"`                                      | `style="color: red"`                    |
+| Style object                          | `style={{ ... }}`           | `style={{ ... }}`                         | `:style="{ ... }"`                                        | n/a                                     |
+| Style directive                       | n/a                         | n/a                                       | n/a                                                       | `style:prop={value}`                    |
+| `<style>` element or block            | reported                    | reported                                  | not read                                                  | not read                                |
+| SVG color attributes                  | `fill`, `stroke`, ...       | same                                      | same                                                      | same                                    |
+| Component identity                    | export name                 | export name                               | file name, `<CardTitle>` or `<card-title>`                | file name, `<Card.Title>` or `<Title>`  |
+| Contracts                             | by component name           | same names as React                       | same names as React                                       | same names as React                     |
+| Variants from `cva` / `tv`            | component file              | component file                            | component file, or the barrel beside it                   | component file, incl. `<script module>` |
+| Variants from typed props             | yes                         | yes, incl. `Component<Props>` and lookups | no                                                        | no                                      |
+| Received class prop accepted          | `className` param           | `props.class`, via `merge` / `omit`       | `props.class` from `defineProps()`                        | `class` from `$props()`                 |
+| Wrappers across files                 | `className` forwarding      | `props.class`, spreads, `merge` / `omit`  | `props.class`, `v-bind="$attrs"`, single-root fallthrough | `className` and `{...rest}` forwarding  |
+| Base UI `render` prop                 | yes                         | n/a                                       | n/a                                                       | n/a                                     |
+| Dynamic element                       | `<Comp>` from a variable    | `<Dynamic>`, `dynamic()`                  | `<component :is>`                                         | `<svelte:element>`                      |
+| Suggestions rewrite source            | yes                         | yes                                       | yes                                                       | yes                                     |
+| `require-static-classes`              | yes                         | yes                                       | yes                                                       | yes                                     |
+| `no-unknown-classes`                  | yes                         | yes                                       | yes                                                       | yes                                     |
+| Project without `components.json`     | yes, `componentImports`     | yes, `componentImports`                   | yes, `componentImports`                                   | yes, `componentImports`                 |
+| ESLint                                | yes                         | yes                                       | yes, `vue-eslint-parser`                                  | yes, `svelte-eslint-parser`             |
+| Oxlint                                | yes                         | yes                                       | script blocks only, warns once                            | script blocks only, warns once          |
 
 Dynamic elements get the token rules but not `no-restyle`. `<style>` blocks in `.vue` and `.svelte` files are plain CSS; use a CSS linter for them.
 
@@ -584,9 +617,11 @@ your rules.
 | `variantFunctions` | Adds functions whose object values contain classes.                                                       |
 | `themeImports`     | Counts tokens from stylesheet imports matching these regex patterns, such as a design system package.     |
 | `note`             | Appends your text to every rule's error or warning.                                                       |
+| `framework`        | Set to `"solid"` for Solid v2 JSX, where `class={{ "bg-primary": active() }}` keys are classes.           |
 
-All settings except `note` accept a string or an array of strings.
-`note` accepts a string.
+All settings except `note` and `framework` accept a string or an array
+of strings. `note` accepts a string. `framework` accepts `"react"`, the
+default, or `"solid"`.
 
 Tokens from stylesheets in `node_modules` do not count by default, so
 Tailwind's palette is not your vocabulary. When your theme imports a

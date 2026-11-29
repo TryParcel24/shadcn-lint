@@ -158,3 +158,17 @@ This packs the package, installs it with ESLint and Oxlint in a temporary
 project outside the workspace, and lints a small fixture. It checks the
 exports, the build, optional parser resolution, packaged README, and
 user-facing messages. It requires network access to install dependencies.
+
+For Solid v2:
+
+```bash
+pnpm --filter @shadcn/lint exec node scripts/smoke-solid.mjs
+```
+
+This installs the packed build into a copy of `test/fixtures/solid` with
+pinned Solid v2, Tailwind v4, ESLint, and Oxlint versions. It typechecks
+the fixture against Solid v2, checks that both linters report
+`test/fixtures/solid/matrix.expected.json` under Node and under Bun when
+it is on PATH, and prints first and second run times. Add `--keep` to
+inspect the project. Update the expected findings and
+`test/solid-matrix.test.ts` together.

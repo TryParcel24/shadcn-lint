@@ -148,6 +148,34 @@ listed are the ones every member accepts. Prop definitions apply only to
 their component; a factory definition can be used for other components in
 the same file. Spacing findings suggest values from the `size` axis.
 
+The props type is the first parameter's annotation, or the type a
+component variable names, as in Solid's `const Badge: Component<BadgeProps>
+= (props) => ...` or React's `FC<Props>`. An interface includes the
+same-file interfaces it extends. A union imported with `import type {
+Tone } from "./types"` is read from that file when it declares the type
+itself; a type re-exported through a barrel is not followed.
+
+A prop typed as a plain `string` still has values when the component
+indexes a same-file lookup with it: `tones[props.tone ?? "info"]` or
+`sizes[size]` lists the lookup's keys. Two lookups indexed by one prop
+list the keys both have. When the prop also indexes something that
+cannot be read, or the lookup has a spread or computed key, no values are
+listed, because a partial list would mislead; the same goes for classes
+built from the prop, such as `` `chip-${props.variant}` ``. A lookup is
+the last resort: any declared union or `cva`/`tv` factory for the
+component wins, because a lookup such as an icon map may skip a value.
+A nested function whose parameters rebind the props, as in
+`items.map((props) => ...)`, is not read.
+
+A component with no `variant` axis offers another prop that chooses its
+look, the first of `tone`, `intent`, `appearance`, `color`,
+`colorScheme`, `kind`, and `theme`, spelled as props:
+`Use a variant: tone="info", tone="danger"`. When nothing can be read,
+the message names the file to add a variant to and lists nothing. A
+contract's `message` can say what the source cannot, such as
+`"Use a Badge tone from DESIGN.md."`; see
+[Your own words](./rules.md#your-own-words).
+
 The file can come from the UI directory or a resolved import, including
 a barrel. Variant suggestions work without `components.json`.
 
@@ -325,11 +353,34 @@ own contract decides.
 Svelte and Vue components forward `class` the same way. See
 [Vue](./vue.md#what-is-read) and [Svelte](./svelte.md#what-is-read).
 
+Solid v2 components forward `class` without destructuring their props.
+A wrapper is followed when it hands `props.class` to a component's
+`class`, spreads `props`, or spreads a name derived from them with
+`merge(defaults, props)` or `omit(props, "label")` imported from
+`solid-js`. An `omit` that names `class` drops it, so that wrapper owns
+nothing. In the linted file, `props.class` and the same derived names
+are a received class, which stays opaque, and a class in `merge`'s
+defaults is checked where it is written. A `merge` with an argument
+after the props, several defaults, a helper call nested inside another,
+and `splitProps` from Solid 1 are not followed: their class reads as
+dynamic. Set `settings.shadcn.framework` to `"solid"` for findings to
+name the prop `class`.
+
 ## Where it looks
 
 - `className` and similar props, including `wrapperClassName`,
   `classNames={{ day: "..." }}`, and Astro's `class:list` with a string,
   array, object, or Set.
+- Solid v2's `class`, with `settings.shadcn.framework` set to `"solid"`:
+  a string, an array, or an object whose keys are classes, such as
+  `class={{ "bg-primary": active() }}`. A key is read when it is a
+  string, an identifier, or a computed string or template without
+  expressions; the condition is never evaluated. Objects reached through
+  a same-file variable, a ternary, an array, or a readable spread are
+  read too. A computed key such as `[props.tone]` and an unreadable
+  spread stay unresolved, and `require-static-classes` reports them on
+  design-system components. Without the setting, JSX reads an object on
+  a class prop as a `classNames` map, the way React uses one.
 - Svelte and Vue templates under ESLint: `class`, `:class`, `class:name`,
   `style`, `:style`, `style:property`, and spreads. See
   [Vue](./vue.md) and [Svelte](./svelte.md).

@@ -430,6 +430,10 @@ function isEscaped(variable: any, context?: any) {
       )
         return false
     }
+    // Solid's merge and omit read props without keeping them writable.
+    if (parent?.type === "CallExpression" && solidHelperOf(parent)) {
+      return false
+    }
     return (
       (parent?.type === "VariableDeclarator" &&
         parent.id.type === "Identifier" &&
@@ -577,6 +581,41 @@ export function resolveIdentifier(node: any, context: any, path: Set<any>) {
   return { init, variable, steps }
 }
 
+// Solid v2's props helpers imported from solid-js, by local name. A
+// `merge` or `omit` from anywhere else may keep or drop anything.
+const solidHelpersByProgram = new WeakMap<object, Map<string, string>>()
+
+function solidHelperOf(call: any): "merge" | "omit" | null {
+  if (call?.type !== "CallExpression" || call.callee?.type !== "Identifier") {
+    return null
+  }
+  let program = call
+  while (program.parent) program = program.parent
+  let helpers = solidHelpersByProgram.get(program)
+  if (!helpers) {
+    helpers = new Map()
+    for (const statement of program.body ?? []) {
+      if (
+        statement.type !== "ImportDeclaration" ||
+        statement.source?.value !== "solid-js" ||
+        statement.importKind === "type"
+      )
+        continue
+      for (const spec of statement.specifiers ?? []) {
+        const imported = spec.imported?.name ?? spec.imported?.value
+        if (
+          spec.type === "ImportSpecifier" &&
+          spec.importKind !== "type" &&
+          (imported === "merge" || imported === "omit")
+        )
+          helpers.set(spec.local.name, imported)
+      }
+    }
+    solidHelpersByProgram.set(program, helpers)
+  }
+  return (helpers.get(call.callee.name) as "merge" | "omit") ?? null
+}
+
 // A single-file component receives its props from a call, not a
 // parameter: Svelte's `$props()`, Vue's `defineProps()`.
 function isPropsCall(node: any): boolean {
@@ -590,10 +629,29 @@ function isPropsCall(node: any): boolean {
 
 // A props parameter or a property destructured from it. A nested data
 // property is not the component's received prop.
-function parameterOf(node: any, context: any) {
+type Parameter = {
+  variable: any
+  key: string
+  fallback: any
+  objectDefault: any
+  received: boolean
+  // Components here receive their class as `class`.
+  classProp: boolean
+  // Props a Solid `omit` took out along the way.
+  omitted: string[]
+  // The defaults object a Solid `merge` puts behind the props.
+  defaults?: any
+}
+
+function parameterOf(node: any, context: any, depth = 0): Parameter | null {
   const variable = variableOf(node, context)
   const def = variable?.defs?.[0]
   if (!def) return null
+  const classProp = readerFor(context).receivesClass === true
+  if (def.type === "Variable" && def.name === def.node?.id && depth < 4) {
+    const derived = derivedPropsOf(def.node.init, context, depth)
+    if (derived) return { ...derived, variable, classProp }
+  }
   const received = def.type === "Variable" && isPropsCall(def.node?.init)
   if (def.type !== "Parameter" && !received) return null
   let binding = def.name
@@ -625,6 +683,46 @@ function parameterOf(node: any, context: any) {
     fallback: key === "*" ? null : fallback,
     objectDefault,
     received,
+    classProp,
+    omitted: [],
+  }
+}
+
+// Solid v2 keeps props whole and derives from them. `omit(props, "a")`
+// is every prop but `a`; `merge(defaults, props)` is every prop, with
+// the defaults behind it. A later argument would override the props,
+// and with several defaults which one sets a prop is not followed.
+function derivedPropsOf(init: any, context: any, depth: number) {
+  const call = unwrapTs(init)
+  const kind = solidHelperOf(call)
+  if (!kind) return null
+  const args: any[] = call.arguments
+  const source = kind === "omit" ? args[0] : args.at(-1)
+  if (unwrapTs(source)?.type !== "Identifier") return null
+  const base = parameterOf(unwrapTs(source), context, depth + 1)
+  if (!base || base.key !== "*") return null
+  const omitted = [...base.omitted]
+  let defaults = base.defaults
+  if (kind === "omit") {
+    for (const arg of args.slice(1)) {
+      if (arg?.type !== "Literal" || typeof arg.value !== "string") return null
+      omitted.push(arg.value)
+    }
+  } else if (
+    args.length > 2 ||
+    (args.length === 2 && (defaults || base.objectDefault))
+  ) {
+    return null
+  } else if (args.length === 2) {
+    defaults = args[0]
+  }
+  return {
+    key: "*",
+    fallback: null,
+    objectDefault: base.objectDefault,
+    defaults,
+    received: base.received,
+    omitted,
   }
 }
 
@@ -632,13 +730,14 @@ function parameterOf(node: any, context: any) {
 // labelClass handed to an inner part's class is forwarded too: callers
 // write it as a class attribute, so their classes are checked there.
 function namesProp(
-  parameter: { received: boolean },
+  parameter: { received: boolean; classProp: boolean; omitted: string[] },
   key: string | null | undefined,
   name: string
 ) {
+  if (key && parameter.omitted.includes(key)) return false
   if (key === name) return true
   if (name !== "className" || !key) return false
-  if (key === "class") return parameter.received
+  if (key === "class") return parameter.received || parameter.classProp
   return isClassAttribute(key)
 }
 
@@ -684,18 +783,21 @@ export function forwardedValuesOf(
   const alternatives: ValueAlternative[] = []
   if (!path.has(parameter.variable)) {
     if (parameter.fallback) alternatives.push({ value: parameter.fallback })
-    if (parameter.objectDefault) {
+    const defaults = parameter.objectDefault ?? parameter.defaults
+    if (defaults) {
       const defaultsPath = new Set(path).add(parameter.variable)
       const object = resolveObject(
-        parameter.objectDefault.right,
+        parameter.objectDefault?.right ?? parameter.defaults,
         context,
         defaultsPath
       )
+      // Solid's defaults spell the main class prop `class`.
+      const key = parameter.classProp && name === "className" ? "class" : name
       const found = object
-        ? resolveProperty(object, name, context, defaultsPath)
+        ? resolveProperty(object, key, context, defaultsPath)
         : { value: undefined, uncertain: true }
       if (found.uncertain) {
-        alternatives.push({ unresolved: parameter.objectDefault })
+        alternatives.push({ unresolved: defaults })
       } else if (found.value) {
         alternatives.push({ value: found.value })
       }
