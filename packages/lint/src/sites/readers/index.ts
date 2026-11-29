@@ -1,7 +1,7 @@
 import { isSfc } from "../../project/parser"
 import { warnOnce } from "../../project/warn"
 import { fileOf } from "../../rules/messages"
-import { jsxReader } from "./jsx"
+import { jsxReader, solidReader } from "./jsx"
 import { svelteReader } from "./svelte"
 import type { Visitors } from "./types"
 import { vueReader } from "./vue"
@@ -9,6 +9,30 @@ import { vueReader } from "./vue"
 export type { ElementName, ExtraSite, TemplateReader, Visitors } from "./types"
 
 const readers = [jsxReader, svelteReader, vueReader]
+
+const JSX_FRAMEWORKS = new Set(["react", "solid"])
+
+// JSX parses the same for React and Solid, but Solid's `class` takes an
+// object of classes. `settings.shadcn.framework` says which one a file
+// is written for; anything else reads as React, the way it always has.
+function jsxReaderFor(context: any) {
+  const framework = context?.settings?.shadcn?.framework
+  if (framework === undefined) return jsxReader
+  if (!JSX_FRAMEWORKS.has(framework)) {
+    warnOnce(
+      `settings:framework:${String(framework)}`,
+      `settings.shadcn.framework must be "react" or "solid"; ${JSON.stringify(framework)} is ignored.`
+    )
+    return jsxReader
+  }
+  return framework === "solid" ? solidReader : jsxReader
+}
+
+// How messages name the main class prop: Solid's components receive
+// `class`; everywhere else it reads as React's `className`.
+export function classPropName(context: any) {
+  return readerFor(context).receivesClass ? "class" : "className"
+}
 
 // The parser decides: each template language has its own node types, so
 // a reader only ever meets the nodes it was written for.
@@ -18,7 +42,7 @@ export function readerFor(context: any) {
   if (typeof services?.defineTemplateBodyVisitor === "function") {
     return vueReader
   }
-  return jsxReader
+  return jsxReaderFor(context)
 }
 
 // The node that wraps an expression in an attribute, by the attribute

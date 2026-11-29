@@ -47,6 +47,9 @@ export type TemplateReader = {
   >
   // Markup whose `class` takes an object with classes as keys.
   classObjects?: boolean
+  // JSX whose components receive their class as `props.class`, the way
+  // a single-file component's props call does.
+  receivesClass?: boolean
   // Markup where `style="color: red"` is how a style is written. In JSX
   // a string is not a style, and it stays unread.
   staticStyles?: boolean

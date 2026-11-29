@@ -584,9 +584,11 @@ your rules.
 | `variantFunctions` | Adds functions whose object values contain classes.                                                       |
 | `themeImports`     | Counts tokens from stylesheet imports matching these regex patterns, such as a design system package.     |
 | `note`             | Appends your text to every rule's error or warning.                                                       |
+| `framework`        | Set to `"solid"` for Solid v2 JSX, where `class={{ "bg-primary": active() }}` keys are classes.           |
 
-All settings except `note` accept a string or an array of strings.
-`note` accepts a string.
+All settings except `note` and `framework` accept a string or an array
+of strings. `note` accepts a string. `framework` accepts `"react"`, the
+default, or `"solid"`.
 
 Tokens from stylesheets in `node_modules` do not count by default, so
 Tailwind's palette is not your vocabulary. When your theme imports a

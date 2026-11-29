@@ -325,11 +325,34 @@ own contract decides.
 Svelte and Vue components forward `class` the same way. See
 [Vue](./vue.md#what-is-read) and [Svelte](./svelte.md#what-is-read).
 
+Solid v2 components forward `class` without destructuring their props.
+A wrapper is followed when it hands `props.class` to a component's
+`class`, spreads `props`, or spreads a name derived from them with
+`merge(defaults, props)` or `omit(props, "label")` imported from
+`solid-js`. An `omit` that names `class` drops it, so that wrapper owns
+nothing. In the linted file, `props.class` and the same derived names
+are a received class, which stays opaque, and a class in `merge`'s
+defaults is checked where it is written. A `merge` with an argument
+after the props, several defaults, a helper call nested inside another,
+and `splitProps` from Solid 1 are not followed: their class reads as
+dynamic. Set `settings.shadcn.framework` to `"solid"` for findings to
+name the prop `class`.
+
 ## Where it looks
 
 - `className` and similar props, including `wrapperClassName`,
   `classNames={{ day: "..." }}`, and Astro's `class:list` with a string,
   array, object, or Set.
+- Solid v2's `class`, with `settings.shadcn.framework` set to `"solid"`:
+  a string, an array, or an object whose keys are classes, such as
+  `class={{ "bg-primary": active() }}`. A key is read when it is a
+  string, an identifier, or a computed string or template without
+  expressions; the condition is never evaluated. Objects reached through
+  a same-file variable, a ternary, an array, or a readable spread are
+  read too. A computed key such as `[props.tone]` and an unreadable
+  spread stay unresolved, and `require-static-classes` reports them on
+  design-system components. Without the setting, JSX reads an object on
+  a class prop as a `classNames` map, the way React uses one.
 - Svelte and Vue templates under ESLint: `class`, `:class`, `class:name`,
   `style`, `:style`, `style:property`, and spreads. See
   [Vue](./vue.md) and [Svelte](./svelte.md).

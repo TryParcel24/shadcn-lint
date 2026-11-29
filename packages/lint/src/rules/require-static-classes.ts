@@ -3,13 +3,14 @@
 // className prop is the one sanctioned opaque value.
 
 import { classSiteVisitors } from "../sites/collect"
+import { classPropName } from "../sites/readers"
 import { reporter } from "./messages"
 import { recognitionSchema } from "./policy-schema"
 import { withSettings } from "./settings"
 
 const MESSAGES = {
   dynamicClasses:
-    "Dynamically built className on <{{component}}> cannot be checked. Use static class strings.",
+    "Dynamically built {{prop}} on <{{component}}> cannot be checked. Use static class strings.",
 }
 
 export const requireStaticClasses = {
@@ -38,13 +39,14 @@ export const requireStaticClasses = {
       rule: "shadcn/require-static-classes",
       message: options.message,
     })
+    const prop = classPropName(context)
     return classSiteVisitors(context, options, (site) => {
       if (!site.component) return
       for (const node of site.unresolved) {
         emit({
           node,
           messageId: "dynamicClasses",
-          data: { component: site.component },
+          data: { component: site.component, prop },
         })
       }
     })

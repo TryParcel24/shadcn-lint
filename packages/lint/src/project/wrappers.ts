@@ -158,17 +158,105 @@ function propBindings(fn: any) {
 }
 
 // The same split for one prop. Once it is destructured out, `{...rest}`
-// no longer carries it.
+// no longer carries it, and neither does a Solid `omit` that names it.
 function bindingsFor(
   prop: string,
   named: Map<string, string>,
-  carriers: Set<string>
+  carriers: Set<string>,
+  omitted: Map<string, Set<string>> = new Map()
 ) {
   const local = named.get(prop)
-  return {
-    names: new Set<string>(local ? [local] : []),
-    propsNames: local ? new Set<string>() : carriers,
+  const propsNames = new Set<string>()
+  if (!local) {
+    for (const carrier of carriers) {
+      const keys = omitted.get(carrier)
+      if (keys && [...keys].some((key) => isSameProp(key, prop))) continue
+      propsNames.add(carrier)
+    }
   }
+  return { names: new Set<string>(local ? [local] : []), propsNames }
+}
+
+// "className" is the main class prop, which Solid spells `class`.
+function isSameProp(key: string, prop: string) {
+  return key === prop || (prop === "className" && key === "class")
+}
+
+// The local names of Solid v2's props helpers, by what they do. Only an
+// import from solid-js counts: another `merge` or `omit` may keep or
+// drop anything.
+function solidPropsHelpers(ast: any) {
+  const helpers = new Map<string, "merge" | "omit">()
+  for (const statement of ast.body ?? []) {
+    if (
+      statement.type !== "ImportDeclaration" ||
+      statement.source?.value !== "solid-js" ||
+      statement.importKind === "type"
+    )
+      continue
+    for (const spec of statement.specifiers ?? []) {
+      if (spec.type !== "ImportSpecifier" || spec.importKind === "type")
+        continue
+      const imported = spec.imported?.name ?? spec.imported?.value
+      if (imported === "merge" || imported === "omit") {
+        helpers.set(spec.local.name, imported)
+      }
+    }
+  }
+  return helpers
+}
+
+// Solid v2 keeps props whole and derives from them: `merge(defaults,
+// props)` carries every prop, `omit(props, "label")` every prop but the
+// ones it names. A derived name carries what its source does.
+function solidCarriers(
+  body: any,
+  carriers: Set<string>,
+  helpers: Map<string, "merge" | "omit">
+) {
+  const omitted = new Map<string, Set<string>>()
+  if (!helpers.size || !carriers.size) return omitted
+  const derived: { id: string; kind: "merge" | "omit"; args: any[] }[] = []
+  walk(body, (node) => {
+    if (
+      node.type !== "VariableDeclarator" ||
+      node.id?.type !== "Identifier" ||
+      node.init?.type !== "CallExpression" ||
+      node.init.callee?.type !== "Identifier"
+    )
+      return
+    const kind = helpers.get(node.init.callee.name)
+    if (kind)
+      derived.push({ id: node.id.name, kind, args: node.init.arguments })
+  })
+  const carries = (arg: any) =>
+    arg?.type === "Identifier" && carriers.has(arg.name)
+  // A chain of derivations settles in as many passes as it is long.
+  for (let changed = true; changed;) {
+    changed = false
+    for (const { id, kind, args } of derived) {
+      if (carriers.has(id)) continue
+      if (kind === "merge" ? args.some(carries) : carries(args[0])) {
+        const keys = new Set<string>()
+        if (kind === "omit") {
+          for (const arg of args.slice(1)) {
+            if (arg?.type === "Literal" && typeof arg.value === "string") {
+              keys.add(arg.value)
+            }
+          }
+        }
+        // What the source dropped stays dropped.
+        for (const arg of kind === "merge" ? args : [args[0]]) {
+          for (const key of carries(arg) ? (omitted.get(arg.name) ?? []) : [])
+            keys.add(key)
+        }
+        carriers.add(id)
+        if (keys.size) omitted.set(id, keys)
+        changed = true
+      }
+    }
+  }
+  return omitted
 }
 
 // The class props a body reads off its props: `props.headerClassName`.
@@ -204,7 +292,8 @@ function forwardsProp(
       node.type === "MemberExpression" &&
       node.object?.type === "Identifier" &&
       propsNames.has(node.object.name) &&
-      node.property?.name === prop
+      typeof node.property?.name === "string" &&
+      isSameProp(node.property.name, prop)
     )
       found = true
     if (
@@ -355,8 +444,14 @@ function build(
     } catch {
       return { wrappers, complete }
     }
-    // A file with neither is not a wrapper and is not worth parsing.
-    if (!sfc && !source.includes("className") && !source.includes("...")) {
+    // A file with none is not a wrapper and is not worth parsing. Solid
+    // reads its class as `props.class`.
+    if (
+      !sfc &&
+      !source.includes("className") &&
+      !source.includes(".class") &&
+      !source.includes("...")
+    ) {
       return { wrappers, complete }
     }
     try {
@@ -391,6 +486,7 @@ function build(
   const index = componentsFor(file, ui)
   const unresolvedIndex = ui.length ? componentsFor(file) : index
   const { bindings, candidates } = indexLocalBindings(ast)
+  const solidHelpers = solidPropsHelpers(ast)
   const declaring = new Set<string>()
   const asking = new Set<string>()
 
@@ -504,9 +600,10 @@ function build(
     fn: any,
     prop: string,
     named: Map<string, string>,
-    carriers: Set<string>
+    carriers: Set<string>,
+    omitted: Map<string, Set<string>>
   ) => {
-    const { names, propsNames } = bindingsFor(prop, named, carriers)
+    const { names, propsNames } = bindingsFor(prop, named, carriers, omitted)
     if (!names.size && !propsNames.size) return null
     let target: WrapperTarget | null = null
     walk(fn.body, (node) => {
@@ -548,13 +645,14 @@ function build(
     const fn = componentFunction(bindings, name)
     if (fn) {
       const { named, carriers } = propBindings(fn)
+      const omitted = solidCarriers(fn.body, carriers, solidHelpers)
       const props = new Set([
         "className",
         ...named.keys(),
         ...memberClassProps(fn.body, carriers),
       ])
       for (const prop of props) {
-        own.props.set(prop, forwardedTarget(fn, prop, named, carriers))
+        own.props.set(prop, forwardedTarget(fn, prop, named, carriers, omitted))
       }
       // Any other prop goes wherever the props are spread.
       if (carriers.size) {
