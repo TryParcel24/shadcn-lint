@@ -6,10 +6,13 @@
 // 2. Oxlint and ESLint, from the installed tarball with framework set
 //    to "solid", report exactly test/fixtures/solid/matrix.expected.json
 //    on app/matrix.tsx, under Node and, when it is on PATH, Bun.
-// 3. Each run is timed twice, cold and warm.
+// 3. The installed package's exports, types, and Tailwind worker are
+//    there, and its types compile in the downstream project.
+// 4. Each run is timed twice, first and second run.
 //
 // Needs a build and network access. Run: node scripts/smoke-solid.mjs
-// Keep the project for inspection with --keep.
+// Check a tarball made elsewhere, such as one from scripts/pack-fork.mjs,
+// with --tarball <file>. Keep the project for inspection with --keep.
 
 import { execSync, spawnSync } from "node:child_process"
 import * as fs from "node:fs"
@@ -20,6 +23,9 @@ import { fileURLToPath } from "node:url"
 const PKG_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const FIXTURE = path.join(PKG_DIR, "test/fixtures/solid")
 const keep = process.argv.includes("--keep")
+const tarballFlag = process.argv.indexOf("--tarball")
+const givenTarball =
+  tarballFlag > 0 ? path.resolve(process.argv[tarballFlag + 1]) : null
 
 // Pinned so a result names exactly what it ran against.
 const VERSIONS = {
@@ -96,13 +102,12 @@ function oxlintPlaces(out) {
 
 try {
   // 1. Pack the build and copy the fixture.
-  const tarball = run(
-    `pnpm pack --pack-destination ${JSON.stringify(dir)}`,
-    PKG_DIR
-  )
-    .trim()
-    .split("\n")
-    .pop()
+  const tarball =
+    givenTarball ??
+    run(`pnpm pack --pack-destination ${JSON.stringify(dir)}`, PKG_DIR)
+      .trim()
+      .split("\n")
+      .pop()
   for (const entry of ["app", "components", "lib", "components.json"]) {
     fs.cpSync(path.join(FIXTURE, entry), path.join(dir, entry), {
       recursive: true,
@@ -184,13 +189,52 @@ export default [
     console.log(`  ${name} ${pkg.version}`)
   }
 
-  // 3. The fixture is real Solid v2.
+  // The package as a project meets it: exports, types, the worker.
+  const pkgDir = path.join(dir, "node_modules/@shadcn/lint")
+  for (const file of [
+    "dist/index.js",
+    "dist/index.d.ts",
+    "dist/tailwind-worker.js",
+  ]) {
+    check(`the package has ${file}`, fs.existsSync(path.join(pkgDir, file)))
+  }
+  const ruleIds = JSON.parse(
+    spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `import { plugin } from "@shadcn/lint"; console.log(JSON.stringify(Object.keys(plugin.rules).sort()))`,
+      ],
+      { cwd: dir, encoding: "utf-8" }
+    ).stdout || "[]"
+  )
+  check(
+    "the package exports the six rules",
+    JSON.stringify(ruleIds) ===
+      JSON.stringify(
+        Object.keys(RULES)
+          .map((r) => r.slice(7))
+          .sort()
+      ),
+    JSON.stringify(ruleIds)
+  )
+  fs.writeFileSync(
+    path.join(dir, "lint-types.ts"),
+    `import { plugin } from "@shadcn/lint"\nexport const ruleNames: string[] = Object.keys(plugin.rules)\n`
+  )
+
+  // 3. The fixture is real Solid v2, and the package's types compile.
   const tsc = spawnSync(
     process.execPath,
     [path.join(dir, "node_modules/typescript/bin/tsc"), "-p", "."],
     { cwd: dir, encoding: "utf-8" }
   )
-  check("the fixture typechecks against Solid v2", tsc.status === 0, tsc.stdout)
+  check(
+    "the fixture and the package types typecheck against Solid v2",
+    tsc.status === 0,
+    tsc.stdout
+  )
 
   // 4. Every linter and runtime reports the matrix, cold and warm.
   const bun = spawnSync("bun", ["--version"], { encoding: "utf-8" })
@@ -231,7 +275,9 @@ export default [
       timings.push({ label, cold: cold.ms, warm: warm.ms })
     }
   }
-  console.log("\ntimings (ms, one file, process start included):")
+  console.log(
+    "\ntimings (ms, one file, process start included; cold is the first run):"
+  )
   for (const { label, cold, warm } of timings) {
     console.log(
       `  ${label.padEnd(34)} cold ${String(cold).padStart(5)}  warm ${String(warm).padStart(5)}`
