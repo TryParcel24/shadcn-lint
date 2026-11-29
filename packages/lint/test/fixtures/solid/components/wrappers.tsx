@@ -1,5 +1,6 @@
 // Wrappers in Solid v2's idioms. Each says where `class` goes.
 import { cn } from "@/lib/utils"
+import type { ComponentProps as ElementProps } from "@solidjs/web"
 import { merge, omit, type ComponentProps } from "solid-js"
 
 import { Button } from "@/components/ui/button"
@@ -36,7 +37,7 @@ export function FixedButton(props: ComponentProps<typeof Button>) {
 }
 
 // Not a wrapper: class lands on a plain element.
-export function Section(props: ComponentProps<"section">) {
+export function Section(props: ElementProps<"section">) {
   return <section {...props} class={cn("mx-auto max-w-4xl", props.class)} />
 }
 

@@ -122,4 +122,6 @@ export const solidReader: TemplateReader = {
   ...jsxReader,
   classObjects: true,
   receivesClass: true,
+  // Solid's `style` takes a CSS string as well as an object.
+  staticStyles: true,
 }

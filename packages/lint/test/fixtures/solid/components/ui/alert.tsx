@@ -1,7 +1,7 @@
 // Its variant prop is typed as a string; the lookup it indexes is the
 // list of variants.
 import { cn } from "@/lib/utils"
-import type { JSX } from "solid-js"
+import type { JSX } from "@solidjs/web"
 
 interface BaseProps extends JSX.HTMLAttributes<HTMLDivElement> {
   title?: string

@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "style-only";
 
 @custom-variant dark (&:is(.dark *));
 

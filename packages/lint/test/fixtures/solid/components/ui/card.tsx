@@ -1,7 +1,7 @@
 // Solid v2 parts that spread their props first and then set the merged
 // class, the order Solid needs so the spread does not replace it.
 import { cn } from "@/lib/utils"
-import type { JSX } from "solid-js"
+import type { JSX } from "@solidjs/web"
 
 function Card(props: JSX.HTMLAttributes<HTMLDivElement>) {
   return (

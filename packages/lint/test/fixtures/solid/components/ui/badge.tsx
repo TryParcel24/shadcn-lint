@@ -1,7 +1,8 @@
 // Typed through Component<Props>, its axes imported from ./types, and
 // its classes looked up by prop: no variant factory.
 import { cn } from "@/lib/utils"
-import type { Component, JSX } from "solid-js"
+import type { JSX } from "@solidjs/web"
+import type { Component } from "solid-js"
 
 import type { BadgeSize, BadgeTone } from "./types"
 

@@ -2,7 +2,8 @@
 // `omit` hands everything else to the element.
 import { cn } from "@/lib/utils"
 import { cva, type VariantProps } from "class-variance-authority"
-import { omit, type JSX } from "solid-js"
+import type { JSX } from "@solidjs/web"
+import { omit } from "solid-js"
 
 const buttonVariants = cva(
   "inline-flex items-center justify-center rounded-lg text-sm font-medium",
