@@ -375,9 +375,11 @@ function helperNamesOf(context: any) {
     const options = withSettings(context, context.options?.[0] ?? {}) as {
       mergeFunctions?: string[]
       variantFunctions?: string[]
+      ignoreFunctions?: string[]
     }
+    const ignored = new Set(options.ignoreFunctions ?? [])
     names = [
-      ...DEFAULT_MERGE_FUNCTIONS,
+      ...DEFAULT_MERGE_FUNCTIONS.filter((name) => !ignored.has(name)),
       ...(options.mergeFunctions ?? []),
       ...(options.variantFunctions ?? []),
     ]
@@ -1304,6 +1306,9 @@ export function collectFromValue(
 export type SiteOptions = TrackerOptions & {
   mergeFunctions?: string[]
   variantFunctions?: string[]
+  // Built-in helper names that are something else in this project, such
+  // as a translation function called `tv`. Listed names still count.
+  ignoreFunctions?: string[]
   scanAllStrings?: boolean
 }
 
@@ -1344,13 +1349,15 @@ const helperSets = new Map<
 function helpersFor(key: string, options: SiteOptions) {
   let sets = helperSets.get(key)
   if (sets) return sets
+  const ignored = new Set(options.ignoreFunctions ?? [])
+  const builtIn = (name: string) => !ignored.has(name)
   const helpers = new Set([
-    ...DEFAULT_MERGE_FUNCTIONS,
+    ...DEFAULT_MERGE_FUNCTIONS.filter(builtIn),
     ...(options.mergeFunctions ?? []),
     ...(options.variantFunctions ?? []),
   ])
   const variantFunctions = new Set([
-    ...DEFAULT_VARIANT_FUNCTIONS,
+    ...DEFAULT_VARIANT_FUNCTIONS.filter(builtIn),
     ...(options.variantFunctions ?? []),
   ])
   const helperCall = new RegExp(
@@ -1372,6 +1379,7 @@ function keyOf(options: SiteOptions) {
       options.ignoreImports ?? [],
       options.mergeFunctions ?? [],
       options.variantFunctions ?? [],
+      options.ignoreFunctions ?? [],
     ])
     optionKeys.set(options, key)
   }

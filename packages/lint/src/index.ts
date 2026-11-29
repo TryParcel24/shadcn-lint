@@ -54,6 +54,7 @@ declare module "@eslint/core" {
           ignoreImports?: string[]
           mergeFunctions?: string[]
           variantFunctions?: string[]
+          ignoreFunctions?: string[]
           contracts?: {
             pattern: string
             allow?: string[]
@@ -94,6 +95,7 @@ declare module "@eslint/core" {
           ignoreImports?: string[]
           mergeFunctions?: string[]
           variantFunctions?: string[]
+          ignoreFunctions?: string[]
         },
       ]
     >
@@ -114,6 +116,7 @@ declare module "@eslint/core" {
           ignoreImports?: string[]
           mergeFunctions?: string[]
           variantFunctions?: string[]
+          ignoreFunctions?: string[]
         },
       ]
     >
@@ -141,6 +144,7 @@ declare module "@eslint/core" {
           ignoreImports?: string[]
           mergeFunctions?: string[]
           variantFunctions?: string[]
+          ignoreFunctions?: string[]
         },
       ]
     >
@@ -160,6 +164,7 @@ declare module "@eslint/core" {
           ignoreImports?: string[]
           mergeFunctions?: string[]
           variantFunctions?: string[]
+          ignoreFunctions?: string[]
         },
       ]
     >

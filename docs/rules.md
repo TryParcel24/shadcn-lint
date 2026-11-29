@@ -132,10 +132,15 @@ Every rule except `no-inline-styles` accepts these options as arrays of strings:
 | `ignoreImports`    | Excludes matching imports from component recognition. |
 | `mergeFunctions`   | Adds functions whose arguments contain classes.       |
 | `variantFunctions` | Adds functions whose object values contain classes.   |
+| `ignoreFunctions`  | Removes built-in function names, such as `tv`.        |
 
 Import ignores take precedence over recognition. Function lists extend
 the built-ins: `cn`, `cx`, `clsx`, `cva`, `tv`, `twMerge`, `twJoin`, and
 `classNames` for class arguments; `cva` and `tv` for variant objects.
+When a project uses one of those names for something else, such as a
+translation function `const tv = translator(locale)`, list it in
+`ignoreFunctions` so its arguments are not read as classes. A name listed
+in `mergeFunctions` or `variantFunctions` still counts.
 
 Set shared defaults through `settings.shadcn`:
 
