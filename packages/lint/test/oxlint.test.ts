@@ -168,6 +168,39 @@ describe.skipIf(!buildUsable)("oxlint", { timeout: RUN_TIMEOUT }, () => {
     )
   })
 
+  test("what a Tailwind plugin prints goes to stderr, not into a JSON report", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shadcn-lint-oxlint-"))
+    const config = path.join(dir, ".oxlintrc.json")
+    fs.writeFileSync(
+      config,
+      JSON.stringify({
+        jsPlugins: [plugin],
+        categories: { correctness: "off" },
+        rules: { "shadcn/no-unknown-classes": "error" },
+      })
+    )
+    try {
+      const result = spawnSync(
+        process.execPath,
+        [OXLINT, "--format", "json", "-c", config, "app/page.tsx"],
+        {
+          cwd: path.join(FIXTURES, "noisy-plugin"),
+          encoding: "utf-8",
+          timeout: RUN_TIMEOUT,
+        }
+      )
+      if (result.error) throw result.error
+      // The report is one JSON document, and the banner is not in it.
+      const report = JSON.parse(result.stdout)
+      expect(
+        report.diagnostics.map((d: any) => d.message.match(/^"([^"]+)"/)?.[1])
+      ).toEqual(["flex-cols"])
+      expect(result.stderr).toContain("noisy plugin banner")
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   test("a contract message and the settings note reach the message", () => {
     const out = oxlint(
       path.join(FIXTURES, "project"),

@@ -14,6 +14,14 @@ type Request = {
   shared: SharedArrayBuffer
 }
 
+// A Tailwind plugin may print as it loads: daisyUI prints a banner. The
+// linter's stdout is its report, which `--format json` makes a document,
+// so anything written to this thread's stdout goes to stderr instead.
+// Plugins load on the first query, after this line.
+process.stdout.write = process.stderr.write.bind(
+  process.stderr
+) as typeof process.stdout.write
+
 const port = workerData.port as MessagePort
 
 port.on("message", async ({ id, cssFile, candidates, shared }: Request) => {
