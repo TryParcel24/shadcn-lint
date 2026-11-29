@@ -615,6 +615,7 @@ your rules.
 | `ignoreImports`    | Skips component recognition for imports matching these regex patterns. Takes precedence over recognition. |
 | `mergeFunctions`   | Adds functions whose arguments contain classes, such as `customMerge("mt-4", "w-full")`.                  |
 | `variantFunctions` | Adds functions whose object values contain classes.                                                       |
+| `ignoreFunctions`  | Removes built-in function names that mean something else in your project, such as a translator `tv`.      |
 | `themeImports`     | Counts tokens from stylesheet imports matching these regex patterns, such as a design system package.     |
 | `note`             | Appends your text to every rule's error or warning.                                                       |
 | `framework`        | Set to `"solid"` for Solid v2 JSX, where `class={{ "bg-primary": active() }}` keys are classes.           |
@@ -632,7 +633,8 @@ setting only; rules do not accept it as an option.
 
 The built-in class functions are `cn`, `cx`, `clsx`, `cva`, `tv`,
 `twMerge`, `twJoin`, and `classNames`. The built-in variant functions
-are `cva` and `tv`. Your function lists add to these defaults.
+are `cva` and `tv`. Your function lists add to these defaults;
+`ignoreFunctions` removes one.
 
 A recognition option set on a rule overrides its shared setting.
 `ui` prefixes always apply alongside `componentImports`. Recognition

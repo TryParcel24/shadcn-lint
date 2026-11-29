@@ -11,6 +11,7 @@ export const recognitionSchema = {
   ignoreImports: entriesSchema,
   mergeFunctions: entriesSchema,
   variantFunctions: entriesSchema,
+  ignoreFunctions: entriesSchema,
 }
 
 export const contractsSchema = {

@@ -13,6 +13,7 @@ const SHARED = [
   "ignoreImports",
   "mergeFunctions",
   "variantFunctions",
+  "ignoreFunctions",
 ] as const
 
 function strings(value: unknown, key: string) {
