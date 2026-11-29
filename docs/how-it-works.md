@@ -161,8 +161,11 @@ indexes a same-file lookup with it: `tones[props.tone ?? "info"]` or
 list the keys both have. When the prop also indexes something that
 cannot be read, or the lookup has a spread or computed key, no values are
 listed, because a partial list would mislead; the same goes for classes
-built from the prop, such as `` `chip-${props.variant}` ``. A declared
-union always wins over a lookup.
+built from the prop, such as `` `chip-${props.variant}` ``. A lookup is
+the last resort: any declared union or `cva`/`tv` factory for the
+component wins, because a lookup such as an icon map may skip a value.
+A nested function whose parameters rebind the props, as in
+`items.map((props) => ...)`, is not read.
 
 A component with no `variant` axis offers another prop that chooses its
 look, the first of `tone`, `intent`, `appearance`, `color`,

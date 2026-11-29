@@ -15,8 +15,10 @@ export type VariantDefinition = {
   // buttonVariants, or the component whose props declare the axes.
   name: string | null
   axes: Record<string, string[]>
-  // A factory stands in for any component in its file; props do not.
-  source: "factory" | "props"
+  // A factory stands in for any component in its file; props do not. A
+  // lookup a prop indexes is the last resort: it may cover only some of
+  // the values, such as an icon map that skips the default.
+  source: "factory" | "props" | "lookup"
 }
 
 const cache = new Map<
@@ -210,9 +212,13 @@ function typeNamed(name: string, declared: Declarations) {
   const binding = definingExportOf(imported.spec, imported.name, declared.file)
   if (!binding || NODE_MODULES.test(binding.file)) return null
   if (binding.file === declared.file) return null
-  const other = declarationsOfFile(binding.file, declared.deps)
-  const type = other?.types.get(binding.name)
-  return other && type ? { type, declared: other } : null
+  const cached = declarationsOfFile(binding.file, declared.deps)
+  const type = cached?.types.get(binding.name)
+  // The cached declarations are shared; the files followed from them
+  // belong to whichever file is reading now.
+  return cached && type
+    ? { type, declared: { ...cached, deps: declared.deps } }
+    : null
 }
 
 const declarationsCache = new Map<
@@ -386,7 +392,8 @@ function indexedProp(node: any, param: any) {
 // cannot be read is not an axis, since its list would be partial.
 function axesOfLookups(fn: any, param: any, declared: Declarations) {
   const found = new Map<string, string[] | null>()
-  walk(fn.body, (node) => {
+  const own = boundNames(param)
+  walkUnshadowed(fn.body, own, (node) => {
     if (node.type !== "MemberExpression" || !node.computed) return
     const prop = indexedProp(node.property, param)
     if (!prop) return
@@ -406,6 +413,67 @@ function axesOfLookups(fn: any, param: any, declared: Declarations) {
   const axes: Record<string, string[]> = {}
   for (const [prop, keys] of found) if (keys?.length) axes[prop] = keys
   return axes
+}
+
+// The names a parameter pattern binds.
+function boundNames(pattern: any, out = new Set<string>()) {
+  if (!pattern) return out
+  switch (pattern.type) {
+    case "Identifier":
+      out.add(pattern.name)
+      break
+    case "AssignmentPattern":
+      boundNames(pattern.left, out)
+      break
+    case "RestElement":
+      boundNames(pattern.argument, out)
+      break
+    case "ArrayPattern":
+      for (const element of pattern.elements) boundNames(element, out)
+      break
+    case "ObjectPattern":
+      for (const prop of pattern.properties) {
+        boundNames(prop.type === "RestElement" ? prop : prop.value, out)
+      }
+      break
+    case "TSParameterProperty":
+      boundNames(pattern.parameter, out)
+      break
+  }
+  return out
+}
+
+const FUNCTIONS = new Set([
+  "FunctionDeclaration",
+  "FunctionExpression",
+  "ArrowFunctionExpression",
+])
+
+// Walks a body but not into a nested function whose parameters rebind
+// one of `names`: in `items.map((props) => icons[props.variant])` that
+// `props` is an item, not the component's props. A render callback that
+// leaves them alone, such as `{(item) => tones[props.tone]}`, is read.
+function walkUnshadowed(
+  node: any,
+  names: Set<string>,
+  visit: (node: any) => void
+) {
+  if (!node || typeof node.type !== "string") return
+  if (FUNCTIONS.has(node.type)) {
+    const rebound = new Set<string>()
+    for (const param of node.params ?? []) boundNames(param, rebound)
+    if ([...rebound].some((name) => names.has(name))) return
+  }
+  visit(node)
+  for (const key of Object.keys(node)) {
+    if (key === "parent") continue
+    const value = node[key]
+    if (Array.isArray(value)) {
+      for (const child of value) walkUnshadowed(child, names, visit)
+    } else if (value && typeof value.type === "string") {
+      walkUnshadowed(value, names, visit)
+    }
+  }
 }
 
 // The identifiers a function or `const` names, following the same-file
@@ -474,13 +542,16 @@ function readVariants(source: string, file: string) {
     }
     const signature = componentSignature(node)
     if (!signature) return
-    // The declared type wins: a lookup only fills an axis it leaves open.
-    const axes = {
-      ...axesOfLookups(signature.fn, signature.param, declared),
-      ...axesOfPropsType(signature.type, declared),
+    const typed = axesOfPropsType(signature.type, declared)
+    if (Object.keys(typed).length) {
+      definitions.push({ name: signature.name, axes: typed, source: "props" })
+      return
     }
-    if (!Object.keys(axes).length) return
-    definitions.push({ name: signature.name, axes, source: "props" })
+    // A declared type wins outright; a lookup is read only without one.
+    const looked = axesOfLookups(signature.fn, signature.param, declared)
+    if (Object.keys(looked).length) {
+      definitions.push({ name: signature.name, axes: looked, source: "lookup" })
+    }
   })
   const factories = new Set(
     definitions.flatMap((d) => (d.source === "factory" && d.name ? d.name : []))
@@ -560,9 +631,9 @@ function importedDefinitionFor(file: string, expected: string) {
 // The definition for a component: the cva named after it
 // (buttonVariants for Button), else the component's own props (Text),
 // else the cva named after it imported from the project, else the
-// first cva the component uses. An SFC is its file's only component, so
-// any cva in it is the component's. Another component's props or cva
-// never apply.
+// first cva the component uses, else a lookup its props index. An SFC
+// is its file's only component, so any cva in it is the component's.
+// Another component's props, cva, or lookups never apply.
 function definitionFor(file: string, component: string) {
   const expected =
     component.charAt(0).toLowerCase() + component.slice(1) + "Variants"
@@ -583,6 +654,7 @@ function definitionFor(file: string, component: string) {
         d.source === "factory" &&
         (isSfc(file) || (!!d.name && !!read?.uses.get(component)?.has(d.name)))
     ) ??
+    definitions.find((d) => d.name === component && d.source === "lookup") ??
     null
   )
 }

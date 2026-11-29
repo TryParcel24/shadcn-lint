@@ -182,6 +182,17 @@ function isSameProp(key: string, prop: string) {
   return key === prop || (prop === "className" && key === "class")
 }
 
+// A Solid file: it imports from solid-js or @solidjs/*. React reads
+// `props.class` as a prop of its own, not as the className.
+function importsSolid(ast: any) {
+  return (ast.body ?? []).some(
+    (statement: any) =>
+      statement.type === "ImportDeclaration" &&
+      typeof statement.source?.value === "string" &&
+      /^(?:solid-js|@solidjs\/)/.test(statement.source.value)
+  )
+}
+
 // The local names of Solid v2's props helpers, by what they do. Only an
 // import from solid-js counts: another `merge` or `omit` may keep or
 // drop anything.
@@ -278,11 +289,15 @@ function memberClassProps(body: any, carriers: Set<string>) {
   return out
 }
 
+// `classIsMain`: `props.class` is the main class prop here, because the
+// value lands in a JSX `class` attribute, which React never writes, or
+// the file is Solid's.
 function forwardsProp(
   expr: any,
   prop: string,
   names: Set<string>,
-  propsNames: Set<string>
+  propsNames: Set<string>,
+  classIsMain = false
 ) {
   let found = false
   walk(expr, (node) => {
@@ -292,8 +307,8 @@ function forwardsProp(
       node.type === "MemberExpression" &&
       node.object?.type === "Identifier" &&
       propsNames.has(node.object.name) &&
-      typeof node.property?.name === "string" &&
-      isSameProp(node.property.name, prop)
+      (node.property?.name === prop ||
+        (classIsMain && isSameProp(node.property?.name ?? "", prop)))
     )
       found = true
     if (
@@ -487,6 +502,7 @@ function build(
   const unresolvedIndex = ui.length ? componentsFor(file) : index
   const { bindings, candidates } = indexLocalBindings(ast)
   const solidHelpers = solidPropsHelpers(ast)
+  const solidFile = importsSolid(ast)
   const declaring = new Set<string>()
   const asking = new Set<string>()
 
@@ -615,7 +631,13 @@ function build(
             attr.name?.type === "JSXIdentifier" ? attr.name.name : ""
           if (
             CLASS_PROP.test(attribute) &&
-            forwardsProp(attr.value, prop, names, propsNames)
+            forwardsProp(
+              attr.value,
+              prop,
+              names,
+              propsNames,
+              attribute === "class" || solidFile
+            )
           ) {
             lands = wrapperPropOf(attribute)
           }

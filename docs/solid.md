@@ -204,7 +204,8 @@ factory: a literal union on the props, through `Component<Props>` or
 `ParentComponent<Props>`, an interface that extends another, or a union
 imported with `import type` from the file that declares it. A prop typed
 as `string` that indexes a same-file lookup, such as
-`tones[props.tone ?? "info"]`, has that lookup's keys as its values. A
+`tones[props.tone ?? "info"]`, has that lookup's keys as its values
+when no union or factory gives them. A
 component with no `variant` prop offers its `tone`, `intent`, or similar
 prop, spelled as props: `Use a variant: tone="info", tone="danger"`. When
 no list can be read, none is invented. See

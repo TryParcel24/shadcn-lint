@@ -213,6 +213,28 @@ describe("solid props in the linted file", () => {
     ).toEqual([dynamic])
   })
 
+  test("a React wrapper's props.class is not its className", () => {
+    const PROJECT = path.join(__dirname, "fixtures/project")
+    const found = new Linter({ cwd: PROJECT })
+      .verify(
+        `import { Fancy } from "@/components/class-prop-wrapper"\nexport const A = () => <Fancy className="bg-red-500 px-8" />`,
+        [
+          {
+            files: ["**/*.tsx"],
+            languageOptions: {
+              parser,
+              parserOptions: { ecmaFeatures: { jsx: true } },
+            },
+            plugins: { shadcn: plugin },
+            rules: { "shadcn/no-restyle": "error" },
+          },
+        ] as any,
+        { filename: path.join(PROJECT, "app/page.tsx") }
+      )
+      .map((m) => m.message)
+    expect(found).toEqual([])
+  })
+
   test("react keeps reading a class key as an unknown prop", () => {
     expect(
       lint(

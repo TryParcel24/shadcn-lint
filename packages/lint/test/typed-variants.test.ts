@@ -15,6 +15,7 @@ import { resetFsMemo } from "../src/project/fs"
 import {
   extractVariantDefinitions,
   variantDefinitionsOf,
+  variantNamesFor,
 } from "../src/project/variants"
 
 const axes = (source: string) =>
@@ -90,6 +91,79 @@ describe("typed variant axes", () => {
         `export function Chip(props: { variant?: string }) { return <span class={"chip-" + props.variant} /> }`
       )
     ).toEqual([])
+  })
+
+  test("a lookup is a last resort: an imported factory wins over it", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shadcn-lint-lookup-"))
+    try {
+      fs.writeFileSync(
+        path.join(dir, "alert-variants.ts"),
+        `import { cva } from "class-variance-authority"\nexport const alertVariants = cva("p-4", { variants: { variant: { default: "a", destructive: "b", warning: "c" } } })\n`
+      )
+      const alert = path.join(dir, "alert.tsx")
+      // An icon map that skips the default is not the list of variants.
+      fs.writeFileSync(
+        alert,
+        `import { alertVariants } from "./alert-variants"\nconst icons = { destructive: "!", warning: "?" }\nexport function Alert({ variant, className }: { variant?: string; className?: string }) { return <div className={alertVariants({ variant, className })}>{icons[variant!]}</div> }\n`
+      )
+      expect(variantNamesFor(alert, "Alert")).toEqual([
+        "default",
+        "destructive",
+        "warning",
+      ])
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test("a nested function that rebinds the props is not read", () => {
+    expect(
+      axes(
+        `const icons = { a: "1" }\nexport function List(props: { items: any[] }) { return <ul>{props.items.map((props) => <li>{icons[props.variant]}</li>)}</ul> }`
+      )
+    ).toEqual([])
+    // A callback that leaves them alone still reads the component's props.
+    expect(
+      axes(
+        `const tones = { a: "1", b: "2" }\nexport function List(props: { tone?: string; items: any[] }) { return <ul>{props.items.map((item) => <li class={tones[props.tone!]}>{item}</li>)}</ul> }`
+      )
+    ).toEqual([["List", { tone: ["a", "b"] }]])
+  })
+
+  test("a type two files away refreshes every file that reads it", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shadcn-lint-types2-"))
+    try {
+      const c = path.join(dir, "c.ts")
+      fs.writeFileSync(c, `export type V = "a" | "b"\n`)
+      fs.writeFileSync(
+        path.join(dir, "b.ts"),
+        `import type { V } from "./c"\nexport type W = V\n`
+      )
+      const readers = ["x.tsx", "y.tsx"].map((name) => {
+        const file = path.join(dir, name)
+        fs.writeFileSync(
+          file,
+          `import type { W } from "./b"\nexport function Button(props: { variant?: W }) { return <button /> }\n`
+        )
+        return file
+      })
+      for (const file of readers) {
+        expect(variantDefinitionsOf(file)[0]?.axes.variant).toEqual(["a", "b"])
+      }
+      fs.writeFileSync(c, `export type V = "a" | "b" | "c"\n`)
+      const later = new Date(Date.now() + 5000)
+      fs.utimesSync(c, later, later)
+      resetFsMemo()
+      for (const file of readers) {
+        expect(variantDefinitionsOf(file)[0]?.axes.variant).toEqual([
+          "a",
+          "b",
+          "c",
+        ])
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   test("an imported type is read from its file, and re-read when it changes", () => {
