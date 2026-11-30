@@ -59,19 +59,30 @@ findings under Node and Bun.
 ## Use it in a project
 
 Keep the package name `@shadcn/lint`, so configurations, `jsPlugins`
-entries, and imports stay exactly as upstream documents them. Two ways
-to provide the tarball, neither of which requires publishing:
+entries, and imports stay exactly as upstream documents them. Three ways
+to provide the tarball, none of which requires publishing to a registry:
 
-- **Vendored tarball.** Commit the tarball, for example to
-  `vendor/shadcn-lint-0.2.5-solid.g1a2b3c4.tgz`, and depend on it:
+- **A GitHub release of this fork (preferred).** Attach the tarball to a
+  prerelease tagged `v<version>`, for example
+  `gh release create v0.2.5-solid.g1a2b3c4 artifacts/shadcn-lint-0.2.5-solid.g1a2b3c4.tgz --target <commit> --prerelease --latest=false`,
+  and depend on the asset's URL:
 
   ```json
   {
     "devDependencies": {
-      "@shadcn/lint": "file:vendor/shadcn-lint-0.2.5-solid.g1a2b3c4.tgz"
+      "@shadcn/lint": "https://github.com/TryParcel24/shadcn-lint/releases/download/v0.2.5-solid.g1a2b3c4/shadcn-lint-0.2.5-solid.g1a2b3c4.tgz"
     }
   }
   ```
+
+  The lockfile records the asset's integrity, so a replaced asset fails
+  the install. Never delete a release a project still installs from.
+
+- **Vendored tarball.** For a project that must install without
+  network access to github.com: commit the tarball, for example to
+  `vendor/shadcn-lint-0.2.5-solid.g1a2b3c4.tgz`, and depend on
+  `"file:vendor/shadcn-lint-0.2.5-solid.g1a2b3c4.tgz"`. A Docker build
+  must then copy `vendor/` before its install.
 
 - **A private registry, if you have one.** Publish the same tarball
   under a scope you own and alias it:
@@ -90,8 +101,8 @@ command and `.oxlintrc.json`; add the setting:
 }
 ```
 
-To upgrade, build a new artifact from a newer commit, replace the
-tarball, and update the dependency and lockfile in one change.
+To upgrade, build a new artifact from a newer commit, release it, and
+update the dependency and lockfile in one change.
 
 ## Adoption checklist for a Solid v2 project
 
